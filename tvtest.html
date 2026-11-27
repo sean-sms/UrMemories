@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UrMemories TV test</title>
+<style>
+body{margin:0;background:#111;color:#fff;font-family:-apple-system,Segoe UI,Helvetica,sans-serif;padding:32px;font-size:26px;line-height:1.5}
+h1{font-size:40px;margin:0 0 8px}
+.row{display:flex;gap:16px;padding:6px 0;border-bottom:1px solid #333}
+.row b{flex:0 0 120px}.ok{color:#6fdc8c}.no{color:#ff7b7b}.wait{color:#aaa}
+button{font-size:24px;padding:14px 22px;border-radius:12px;border:0;background:#d9822b;color:#111;margin:14px 12px 0 0}
+iframe{width:100%;height:352px;border:0;border-radius:12px;margin-top:14px}
+small{opacity:.7;font-size:20px;display:block;margin-top:14px}
+</style></head><body>
+<h1>UrMemories TV test</h1>
+<div id="ua" style="opacity:.7;font-size:20px;margin-bottom:12px"></div>
+<div id="out"></div>
+<button id="rtc">Test device-to-device link</button>
+<button id="sp">Test Spotify player</button>
+<button id="yt">Test YouTube player</button>
+<div id="frame"></div>
+<small>Send a photo of this screen, or read the results back to Claude.</small>
+<script>
+const out=document.getElementById('out');
+function row(name,state,note){let r=document.getElementById('r-'+name);if(!r){r=document.createElement('div');r.className='row';r.id='r-'+name;out.appendChild(r)}
+  r.innerHTML='<b class="'+state+'">'+(state==='ok'?'PASS':state==='no'?'FAIL':'...')+'</b><span>'+name+(note?' <span class="wait">'+note+'</span>':'')+'</span>'}
+document.getElementById('ua').textContent=navigator.userAgent+' | '+screen.width+'x'+screen.height;
+row('Saved photos (IndexedDB)',!!window.indexedDB?'ok':'no');
+row('Photo resizing (createImageBitmap)',typeof createImageBitmap==='function'?'ok':'no');
+row('Canvas',!!document.createElement('canvas').getContext?'ok':'no');
+row('Full screen',document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen?'ok':'no');
+row('Device-to-device (WebRTC)',window.RTCPeerConnection?'ok':'no','present; press the button to test');
+row('Copy and paste',navigator.clipboard?'ok':'no','not needed on the TV');
+function frame(src){const f=document.createElement('iframe');f.allow='autoplay *; encrypted-media *; fullscreen *';f.src=src;const c=document.getElementById('frame');c.textContent='';c.appendChild(f)}
+document.getElementById('sp').onclick=()=>frame('https://open.spotify.com/embed/playlist/37i9dQZF1DX0Yxoavh5qJV?theme=0');
+document.getElementById('yt').onclick=()=>frame('https://www.youtube.com/embed/videoseries?list=PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI');
+document.getElementById('rtc').onclick=async()=>{
+  row('WebRTC link test','wait','running');
+  try{
+    const a=new RTCPeerConnection(),b=new RTCPeerConnection();
+    a.onicecandidate=e=>e.candidate&&b.addIceCandidate(e.candidate);b.onicecandidate=e=>e.candidate&&a.addIceCandidate(e.candidate);
+    const ch=a.createDataChannel('t');
+    const got=new Promise((res,rej)=>{b.ondatachannel=e=>{e.channel.onmessage=m=>res(m.data)};setTimeout(()=>rej(new Error('timed out')),8000)});
+    ch.onopen=()=>ch.send('hello from the TV');
+    const o=await a.createOffer();await a.setLocalDescription(o);await b.setRemoteDescription(o);
+    const ans=await b.createAnswer();await b.setLocalDescription(ans);await a.setRemoteDescription(ans);
+    const m=await got;row('WebRTC link test','ok','message received: '+m);
+  }catch(e){row('WebRTC link test','no',String(e.message||e))}
+};
+</script></body></html>
